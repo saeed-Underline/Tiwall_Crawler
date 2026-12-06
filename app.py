@@ -128,6 +128,8 @@ class TiwallScraper:
     def fetch_top_shows(self, limit: int = 10, min_votes: int = 100) -> List[Dict[str, Any]]:
         """Fetches the top rated shows from the showcase page using Bayesian ranking."""
         resp = self.safe_request("GET", SHOWCASE_URL)
+        print(f"[DIAG] Showcase HTTP: {resp.status_code if resp else 'FAILED'}, "
+              f"bytes: {len(resp.text) if resp else 0}")
         if not resp:
             return []
 
@@ -140,6 +142,11 @@ class TiwallScraper:
         shows = []
         for card in soup.select("a.item-page"):
             shows.append(self._parse_showcase_card(card))
+
+        print(f"[DIAG] Cards parsed: {len(shows)}, with rating+votes: "
+              f"{sum(1 for s in shows if s['rating'] is not None and s['votes'])}")
+        if not shows:
+            print("[DIAG] Page snippet:", resp.text[:1500])
 
         # Filter valid shows (must have rating and votes)
         valid_shows = [s for s in shows if s["rating"] is not None and s["votes"]]
@@ -702,6 +709,7 @@ def perform_hourly_job():
     # --- Task 1: Top Shows Summary ---
     print("Fetching top shows...")
     top_shows = scraper.fetch_top_shows(limit=10)
+    print(f"[DIAG] Top shows returned: {len(top_shows)}")
     summary_header = "🎭 **Top Shows with Front Row Availability:**"
 
     summary_shows = []  # shows that will appear in the Telegram summary
@@ -711,6 +719,8 @@ def perform_hourly_job():
 
         try:
             details = scraper.scrape_show_details(show["sale_url"])
+            print(f"[DIAG] {details['title']}: {len(details['sessions'])} sessions, "
+                  f"{sum(1 for x in details['sessions'] if x.get('has_front_row_free'))} with front row free")
         except Exception as e:
             print(f"Error scraping {show['title']}: {e}")
             continue
